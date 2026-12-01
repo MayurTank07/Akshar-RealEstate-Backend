@@ -94,6 +94,40 @@ export const idParamSchema = z.object({
   params: z.object({ id: objectId }),
 });
 
+const noteContentFields = {
+  title: z.string().trim().min(1, "Note title is required").max(160),
+  description: z.string().trim().min(1, "Note description is required").max(10000),
+  priority: z.enum(["normal", "high", "urgent"]).optional().default("normal"),
+};
+
+export const noteCreateSchema = z.object({
+  body: z.object({
+    ...noteContentFields,
+    recipientType: z.enum(["admin", "supervisor", "all_supervisors"]),
+    supervisorId: objectId.optional(),
+    clientRequestId: z.string().uuid().optional(),
+  }).strict(),
+});
+
+export const noteUpdateSchema = z.object({
+  body: z.object(noteContentFields).strict(),
+});
+
+export const noteListSchema = z.object({
+  query: z.object({
+    tab: z.enum(["all", "received", "sent", "unread"]).optional().default("all"),
+    search: z.string().trim().max(160).optional().default(""),
+    supervisorId: objectId.optional(),
+    priority: z.enum(["normal", "high", "urgent"]).optional(),
+    readStatus: z.enum(["read", "unread"]).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    page: z.coerce.number().int().min(1).optional().default(1),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+    order: z.enum(["asc", "desc"]).optional().default("desc"),
+  }),
+});
+
 export const propertyOptionCreateSchema = z.object({
   body: z.object({
     group: z.enum(PROPERTY_OPTION_GROUPS),

@@ -5,6 +5,7 @@ import { updateContent } from "../controllers/contentController.js";
 import { deleteEnquiry, listEnquiries, updateEnquiry } from "../controllers/enquiryController.js";
 import { deleteFormDraft, getFormDraft, listFormDrafts, upsertFormDraft } from "../controllers/formDraftController.js";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "../controllers/notificationController.js";
+import { createNote, deleteNote, getNote, listNoteRecipients, listNotes, noteSummary, setNoteRead, updateNote } from "../controllers/noteController.js";
 import { deleteOwnerRequest, listOwners, reviewOwnerDeleteRequest, updateOwnerContent, updateOwnerStatus } from "../controllers/ownerController.js";
 import { createLocationHandler, listLocations } from "../controllers/locationController.js";
 import { checkPropertyCode, createProperty, deleteProperty, getProperty, listProperties, nextPropertyCode, updateProperty } from "../controllers/propertyController.js";
@@ -30,6 +31,9 @@ import {
   blogSchema,
   idParamSchema,
   ownerStatusSchema,
+  noteCreateSchema,
+  noteListSchema,
+  noteUpdateSchema,
   propertyOptionCreateSchema,
   locationCreateSchema,
   propertySchema,
@@ -47,6 +51,15 @@ router.get("/analytics", authorize("admin", "supervisor"), requirePermission(PER
 router.get("/notifications", authorize("admin", "supervisor"), listNotifications);
 router.put("/notifications/read-all", authorize("admin", "supervisor"), markAllNotificationsRead);
 router.put("/notifications/:id/read", authorize("admin", "supervisor"), validate(idParamSchema), markNotificationRead);
+
+router.get("/notes/recipients", authorize("admin"), listNoteRecipients);
+router.get("/notes/summary", authorize("admin", "supervisor"), noteSummary);
+router.get("/notes", authorize("admin", "supervisor"), validate(noteListSchema), listNotes);
+router.post("/notes", authorize("admin", "supervisor"), validate(noteCreateSchema), createNote);
+router.get("/notes/:id", authorize("admin", "supervisor"), validate(idParamSchema), getNote);
+router.put("/notes/:id", authorize("admin", "supervisor"), validate(idParamSchema), validate(noteUpdateSchema), updateNote);
+router.delete("/notes/:id", authorize("admin", "supervisor"), validate(idParamSchema), deleteNote);
+router.put("/notes/:id/read", authorize("admin", "supervisor"), validate(idParamSchema), setNoteRead);
 
 router.get("/properties", authorize("admin", "supervisor"), requirePermission(PERMISSIONS.ASSIGNED_VIEW), listProperties);
 router.get("/form-drafts", authorize("admin", "supervisor"), requirePermission(PERMISSIONS.PROPERTIES_ADD, PERMISSIONS.PROPERTIES_EDIT, PERMISSIONS.LEADS_MANAGE, PERMISSIONS.OWNER_MANAGEMENT), validate(formDraftListQuerySchema), listFormDrafts);
