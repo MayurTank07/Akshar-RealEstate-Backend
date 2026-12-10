@@ -426,8 +426,12 @@ export const propertySchema = z.object({
 
 export const enquiryCreateSchema = z.object({
   body: z.object({
-    name: z.string().min(2),
-    email: z.string().email(),
+    name: z.string().trim().max(100).optional(),
+    email: z.string().email().or(z.literal("")).optional(),
+    preferredContact: z.enum(["phone", "whatsapp"]).optional(),
+    marketingConsent: z.boolean().optional(),
+    landingPage: z.string().max(300).optional(),
+    campaignSource: z.string().max(100).optional(),
     countryCode: z.string().trim().regex(/^\+\d{1,4}$/, "Country code must start with + and contain digits").optional().default("+91"),
     phone: z.string().min(8),
     age: z.coerce.number().optional(),
@@ -504,6 +508,7 @@ export const analyticsEventSchema = z.object({
 export const enquiryUpdateSchema = z.object({
   body: enquiryCreateSchema.shape.body.partial().extend({
     assignedTo: objectId.optional().nullable(),
+    buyerStage: z.enum(["received", "qualified", "visited"]).optional(),
     note: z.string().optional(),
     conversionType: z.enum(["sold", "rented", "no-conversion", ""]).optional(),
     finalPrice: z.string().optional(),
@@ -687,6 +692,9 @@ export const blogSchema = z.object({
     featuredImage: z.string().trim().max(1000).optional().default(""),
     metaTitle: z.string().trim().max(90, "Meta title should stay under 90 characters").optional().default(""),
     metaDescription: z.string().trim().max(180, "Meta description should stay under 180 characters").optional().default(""),
+    reviewedBy: z.string().trim().max(120).optional(),
+    reviewedAt: z.coerce.date().nullable().optional(),
+    localEvidence: z.string().trim().max(1500).optional(),
     author: z.string().trim().max(120).optional().default("Akshar Estate Editorial Team"),
     publishedAt: z.union([z.coerce.date(), z.literal(""), z.null()]).optional().default(null),
     category: z.string().trim().max(120).optional().default("Buying Guide"),

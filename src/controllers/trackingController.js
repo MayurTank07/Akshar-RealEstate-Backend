@@ -3,9 +3,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 
 const ALLOWED_METADATA_KEYS = new Set([
   "searchType",
-  "query",
   "filterName",
-  "filterValue",
   "imageIndex",
   "shareMethod",
   "mapProvider",
@@ -40,18 +38,17 @@ export const trackAnalyticsEvent = asyncHandler(async (req, res) => {
     listingType: cleanString(body.listingType),
     assignedSupervisor: {
       id: cleanString(body.assignedSupervisor?.id, 80),
-      name: cleanString(body.assignedSupervisor?.name),
-      companyName: cleanString(body.assignedSupervisor?.companyName),
+
     },
-    pagePath: cleanString(body.pagePath, 300),
+    pagePath: cleanString(body.pagePath, 300).split(/[?#]/)[0],
     pageTitle: cleanString(body.pageTitle),
-    referrer: cleanString(body.referrer, 300),
+    referrer: URL.canParse(body.referrer) ? new URL(body.referrer).origin : "",
     source: cleanString(body.source),
     campaign: {
       utmSource: cleanString(body.campaign?.utmSource),
       utmMedium: cleanString(body.campaign?.utmMedium),
       utmCampaign: cleanString(body.campaign?.utmCampaign),
-      utmTerm: cleanString(body.campaign?.utmTerm),
+
       utmContent: cleanString(body.campaign?.utmContent),
       gclid: cleanString(body.campaign?.gclid),
       fbclid: cleanString(body.campaign?.fbclid),

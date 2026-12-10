@@ -5,7 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { escapeRegExp } from "../utils/escapeRegExp.js";
 import { slugify } from "../utils/slugify.js";
 
-const PUBLIC_SELECT = "title slug excerpt body featuredImage metaTitle metaDescription author publishedAt category relatedLocations isIndexable updatedAt createdAt";
+const PUBLIC_SELECT = "title slug excerpt body featuredImage metaTitle metaDescription author reviewedBy reviewedAt localEvidence publishedAt category relatedLocations isIndexable updatedAt createdAt";
 
 async function ensureDefaultBlogDrafts() {
   await Promise.all(

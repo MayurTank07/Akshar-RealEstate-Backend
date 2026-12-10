@@ -2,8 +2,13 @@ import mongoose from "mongoose";
 
 const enquirySchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, lowercase: true, trim: true },
+    name: { type: String, default: "", trim: true },
+    email: { type: String, default: "", lowercase: true, trim: true },
+    preferredContact: { type: String, enum: ["phone", "whatsapp"] },
+    marketingConsent: { type: Boolean, default: false },
+    landingPage: String,
+    campaignSource: String,
+    buyerStage: { type: String, enum: ["received", "qualified", "visited"], default: "received" },
     countryCode: { type: String, trim: true, default: "+91" },
     phone: { type: String, required: true, trim: true },
     age: { type: Number },

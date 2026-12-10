@@ -172,7 +172,7 @@ export const createPublicEnquiry = asyncHandler(async (req, res) => {
 export const listEnquiries = asyncHandler(async (req, res) => {
   const filter = enquiryFilter(req.query, req.user);
   const { page, limit, skip, sort } = parsePagination(req.query, { allowedSortFields: ENQUIRY_SORT_FIELDS });
-  const [enquiries, total] = await Promise.all([
+  const [enquiries, total, funnel] = await Promise.all([
     Enquiry.find(filter)
       .populate("assignedTo", "name email role")
       .populate("propertyId", "title city location type price status propertyCode")
@@ -180,12 +180,20 @@ export const listEnquiries = asyncHandler(async (req, res) => {
       .skip(skip)
       .limit(limit),
     Enquiry.countDocuments(filter),
+    Enquiry.aggregate([
+      { $match: Enquiry.find(filter).cast() },
+      { $group: { _id: "$landingPage", received: { $sum: 1 },
+        qualified: { $sum: { $cond: [{ $in: ["$buyerStage", ["qualified", "visited"]] }, 1, 0] } },
+        visited: { $sum: { $cond: [{ $eq: ["$buyerStage", "visited"] }, 1, 0] } } } },
+      { $sort: { received: -1 } },
+    ]),
   ]);
-  res.json({ success: true, data: enquiries, pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 } });
+  res.json({ success: true, data: enquiries, funnel, pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 } });
 });
 
 export const updateEnquiry = asyncHandler(async (req, res) => {
-  const update = normalizeEnquiry(req.validated.body);
+  const update = Object.hasOwn(req.validated.body, "buyerStage") && Object.keys(req.validated.body).length === 1
+    ? { buyerStage: req.validated.body.buyerStage } : normalizeEnquiry(req.validated.body);
   const note = update.note;
   delete update.note;
   if (update.closingDate === "") update.closingDate = null;
