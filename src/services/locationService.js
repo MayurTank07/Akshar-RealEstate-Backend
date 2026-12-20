@@ -91,8 +91,7 @@ export async function resolveLocationInput(body = {}) {
       ? await Location.findOne({ slug: rawSlug, isActive: true })
       : null;
   if (!location) {
-    const latitude = Number(body.map?.latitude);
-    const longitude = Number(body.map?.longitude);
+    const { latitude, longitude } = body.map || {};
     if (id || rawSlug || !rawLocation) {
       throw new ApiError(422, "Enter a valid property location.");
     }
@@ -102,6 +101,8 @@ export async function resolveLocationInput(body = {}) {
       throw new ApiError(422, "Select a valid Google Maps suggestion or enter the location manually.");
     }
     const city = normalizeText(body.city || body.map?.city);
+    const area = normalizeText(body.map?.area) || rawLocation;
+    const addressParts = [area, city, normalizeText(body.map?.state), "India"].filter(Boolean);
     return {
       location: null,
       patch: {
@@ -110,9 +111,9 @@ export async function resolveLocationInput(body = {}) {
         city,
         map: {
           ...(body.map || {}),
-          area: normalizeText(body.map?.area) || rawLocation,
+          area,
           city,
-          address: normalizeText(body.map?.address) || [rawLocation, city, body.map?.state, "India"].filter(Boolean).join(", "),
+          address: normalizeText(body.map?.address) || [...new Set(addressParts)].join(", "),
         },
       },
     };
