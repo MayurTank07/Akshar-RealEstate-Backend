@@ -10,24 +10,31 @@ import { parseINRAmount } from "../utils/reporting.js";
 
 const ENQUIRY_SORT_FIELDS = ["createdAt", "updatedAt", "name", "status", "source"];
 
-function normalizeEnquiry(body) {
-  const countryCode = String(body.countryCode || "+91").trim();
-  const rawPhone = String(body.phone || "").trim();
-  const digitPhone = rawPhone.replace(/\D/g, "");
-  const normalizedPhone = rawPhone.startsWith("+") ? rawPhone : digitPhone ? `${countryCode}${digitPhone}` : rawPhone;
-  return {
-    ...body,
-    countryCode,
-    phone: normalizedPhone,
-    preferredLocation: body.preferredLocation || body.location || "",
-    propertyType: body.propertyType || body.type || "",
-    budget: String(body.budget || ""),
-    budgetAmount: body.budgetAmount || parseINRAmount(body.budgetLabel || body.budget),
-    finalPriceAmount: body.finalPriceAmount || parseINRAmount(body.finalPrice),
-    commissionAmount: body.commissionAmount || parseINRAmount(body.commission),
-    finalPrice: body.finalPriceAmount ? String(body.finalPriceAmount) : body.finalPrice,
-    commission: body.commissionAmount ? String(body.commissionAmount) : body.commission,
-  };
+function normalizeEnquiry(body, existing = {}) {
+  const update = { ...body };
+  if (body.phone !== undefined) {
+    const countryCode = String(body.countryCode || existing.countryCode || "+91").trim();
+    const phone = body.phone.trim();
+    const digits = phone.replace(/\D/g, "");
+    update.phone = phone.startsWith("+") || !digits ? phone : `${countryCode}${digits}`;
+  }
+  if (body.preferredLocation !== undefined || body.location !== undefined) {
+    update.preferredLocation = body.preferredLocation || body.location || "";
+  }
+  if (body.propertyType !== undefined || body.type !== undefined) {
+    update.propertyType = body.propertyType || body.type || "";
+  }
+  if (body.budget !== undefined) update.budget = String(body.budget || "");
+  if (body.budgetAmount !== undefined || body.budgetLabel !== undefined || body.budget !== undefined) {
+    update.budgetAmount = body.budgetAmount || parseINRAmount(body.budgetLabel || body.budget);
+  }
+  for (const field of ["finalPrice", "commission"]) {
+    const amountField = `${field}Amount`;
+    if (body[amountField] === undefined && body[field] === undefined) continue;
+    update[amountField] = body[amountField] || parseINRAmount(body[field]);
+    if (body[amountField] !== undefined) update[field] = update[amountField] ? String(update[amountField]) : "";
+  }
+  return update;
 }
 
 async function findEnquiryProperty(body) {
@@ -53,6 +60,7 @@ function enquiryFilter(query, user) {
   if (query.status && query.status !== "all") filter.status = query.status;
   if (query.source && query.source !== "all") filter.source = query.source;
   if (query.conversionType && query.conversionType !== "all") {
+    filter.status = filter.status && filter.status !== "closed" ? { $in: [] } : "closed";
     filter.conversionType = query.conversionType === "no-conversion" ? { $in: ["no-conversion", "", null] } : query.conversionType;
   }
   if (query.city && query.city !== "all") filter.preferredLocation = new RegExp(escapeRegExp(query.city), "i");
@@ -192,19 +200,15 @@ export const listEnquiries = asyncHandler(async (req, res) => {
 });
 
 export const updateEnquiry = asyncHandler(async (req, res) => {
-  const update = Object.hasOwn(req.validated.body, "buyerStage") && Object.keys(req.validated.body).length === 1
-    ? { buyerStage: req.validated.body.buyerStage } : normalizeEnquiry(req.validated.body);
-  const note = update.note;
-  delete update.note;
-  if (update.closingDate === "") update.closingDate = null;
-  if (update.followUpDate === "") update.followUpDate = null;
-
   const enquiry = await Enquiry.findById(req.validated.params.id);
   if (!enquiry) throw new ApiError(404, "Enquiry not found");
   if (req.user.role === "supervisor" && enquiry.assignedTo?.toString() !== req.user._id.toString()) {
     throw new ApiError(403, "You can only manage assigned enquiries");
   }
 
+  const { note, ...update } = normalizeEnquiry(req.validated.body, enquiry);
+  if (update.closingDate === "") update.closingDate = null;
+  if (update.followUpDate === "") update.followUpDate = null;
   const previousConversionType = enquiry.conversionType;
   if (update.status && update.status !== "closed") {
     update.conversionType = "";
@@ -220,12 +224,15 @@ export const updateEnquiry = asyncHandler(async (req, res) => {
     update.closingDate = new Date();
   }
   const finalConversionType = update.conversionType ?? enquiry.conversionType;
-  if (update.status === "closed" && (finalConversionType === "sold" || finalConversionType === "rented") && !String(update.finalPrice || enquiry.finalPrice || "").trim()) {
+  if (update.status === "closed" && (finalConversionType === "sold" || finalConversionType === "rented") &&
+    !(update.finalPriceAmount ?? (enquiry.finalPriceAmount || parseINRAmount(enquiry.finalPrice)))) {
     throw new ApiError(400, "Final deal price is required when closing as sold or rented");
   }
   if (update.status === "closed" && finalConversionType === "no-conversion") {
     update.finalPrice = "";
+    update.finalPriceAmount = 0;
     update.commission = "";
+    update.commissionAmount = 0;
     update.paymentDetails = update.paymentDetails || "";
   }
 
