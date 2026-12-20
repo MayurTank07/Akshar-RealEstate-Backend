@@ -415,6 +415,9 @@ export const propertySchema = z.object({
     publishedAt: z.union([z.coerce.date(), z.literal(""), z.null()]).optional().default(null),
     lastModifiedAt: z.union([z.coerce.date(), z.literal(""), z.null()]).optional().default(null),
     source: z.enum(["home", "pricing", "admin_added", "supervisor_added", "seller_owner"]).default("pricing"),
+  }).refine((value) => value.locationRef || value.locationId || value.locationSlug, {
+    message: "Master location is required",
+    path: ["locationRef"],
   }).refine((value) => Boolean(value.image || value.gallery?.length || value.images?.length), {
     message: "At least one property image is required",
     path: ["image"],
