@@ -12,8 +12,10 @@ function locationFilter(query = {}) {
 }
 
 export const listLocations = asyncHandler(async (req, res) => {
-  await ensureDefaultLocations();
-  if (req.query.refreshCounts === "true") await recalculateLocationPropertyCounts();
+  if (req.query.mode !== "suggestions") {
+    await ensureDefaultLocations();
+    if (req.query.refreshCounts === "true") await recalculateLocationPropertyCounts();
+  }
   const locations = await Location.find(locationFilter(req.query)).sort({ locationType: 1, name: 1 }).lean();
   res.json({ success: true, data: locations.map(publicLocationView) });
 });
