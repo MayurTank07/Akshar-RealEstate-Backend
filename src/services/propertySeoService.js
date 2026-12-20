@@ -112,9 +112,15 @@ export async function applyPropertySeoFields(body, { existing = null, user = nul
     if (duplicate) throw new ApiError(409, "Property slug already exists");
   }
   const slug = await ensureUniquePropertySlug(baseSlug, existing?._id);
-  const generatedSeoTitle = buildSeoTitle({ ...existing?.toObject?.(), ...body, slug });
-  const generatedMetaDescription = buildMetaDescription({ ...existing?.toObject?.(), ...body, slug });
-  const seoTitle = isAdmin && (body.seoTitle || body.seo?.metaTitle) ? body.seoTitle || body.seo?.metaTitle : existing?.seoTitle || existingSeo.metaTitle || generatedSeoTitle;
+  const property = { ...existing?.toObject?.(), ...body, slug };
+  const generatedSeoTitle = buildSeoTitle(property);
+  const generatedMetaDescription = buildMetaDescription(property);
+  const previousTitle = existing?.seoTitle || existingSeo.metaTitle || "";
+  const submittedTitle = isAdmin ? body.seoTitle || body.seo?.metaTitle || "" : "";
+  const locationChanged = existing && (property.location !== existing.location || property.city !== existing.city);
+  const seoTitle = locationChanged && (!submittedTitle || submittedTitle === previousTitle)
+    ? generatedSeoTitle
+    : submittedTitle || previousTitle || generatedSeoTitle;
   const metaDescription = isAdmin && (body.metaDescription || body.seo?.metaDescription) ? body.metaDescription || body.seo?.metaDescription : existing?.metaDescription || existingSeo.metaDescription || generatedMetaDescription;
   const images = Array.from(new Set([body.image, ...(body.gallery || []), ...(body.images || [])].filter(Boolean)));
 
