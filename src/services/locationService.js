@@ -84,14 +84,38 @@ export async function resolveLocationInput(body = {}) {
   await ensureDefaultLocations();
   const id = body.locationRef || body.locationId;
   const rawLocation = normalizeText(body.location);
-  const rawSlug = slugify(body.locationSlug || rawLocation);
+  const rawSlug = body.locationSlug ? slugify(body.locationSlug) : "";
   const location = id
     ? await Location.findOne({ _id: id, isActive: true })
     : rawSlug
       ? await Location.findOne({ slug: rawSlug, isActive: true })
       : null;
   if (!location) {
-    throw new ApiError(422, "Select a valid location from the master location list.");
+    const latitude = Number(body.map?.latitude);
+    const longitude = Number(body.map?.longitude);
+    if (id || rawSlug || !rawLocation) {
+      throw new ApiError(422, "Enter a valid property location.");
+    }
+    if (body.map?.placeId && (!normalizeText(body.map?.address) ||
+      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)) {
+      throw new ApiError(422, "Select a valid Google Maps suggestion or enter the location manually.");
+    }
+    const city = normalizeText(body.city || body.map?.city);
+    return {
+      location: null,
+      patch: {
+        locationRef: null,
+        location: rawLocation,
+        city,
+        map: {
+          ...(body.map || {}),
+          area: normalizeText(body.map?.area) || rawLocation,
+          city,
+          address: normalizeText(body.map?.address) || [rawLocation, city, body.map?.state, "India"].filter(Boolean).join(", "),
+        },
+      },
+    };
   }
   const city = location.city || normalizeText(body.city);
   return {
