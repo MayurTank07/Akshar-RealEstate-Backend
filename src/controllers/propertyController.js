@@ -405,7 +405,7 @@ export const publicProperties = asyncHandler(async (req, res) => {
       .limit(limit),
     Property.countDocuments(filter),
   ]);
-  res.json({ success: true, data: properties.map(publicPropertyView), pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 } });
+  res.json({ success: true, data: properties.map((property) => publicPropertyView(property)), pagination: { page, limit, total, pages: Math.ceil(total / limit) || 1 } });
 });
 
 export const publicProperty = asyncHandler(async (req, res) => {
@@ -416,7 +416,7 @@ export const publicProperty = asyncHandler(async (req, res) => {
     if (deleted) throw new ApiError(410, "Property has been removed");
     throw new ApiError(404, "Property not found");
   }
-  res.json({ success: true, data: publicPropertyView(property) });
+  res.json({ success: true, data: publicPropertyView(property, { includeShareContact: true }) });
 });
 
 export const publicPropertyBySlug = asyncHandler(async (req, res) => {
@@ -428,7 +428,7 @@ export const publicPropertyBySlug = asyncHandler(async (req, res) => {
     if (deleted) throw new ApiError(410, "Property has been removed");
     throw new ApiError(404, "Property not found");
   }
-  res.json({ success: true, data: publicPropertyView(property) });
+  res.json({ success: true, data: publicPropertyView(property, { includeShareContact: true }) });
 });
 
 export const listProperties = asyncHandler(async (req, res) => {

@@ -142,7 +142,7 @@ function publicBroker(property) {
   };
 }
 
-export function publicPropertyView(value) {
+export function publicPropertyView(value, { includeShareContact = false } = {}) {
   const property = plainObject(value);
   const safe = pick(property, PUBLIC_PROPERTY_FIELDS);
   if (safe.locationRef && typeof safe.locationRef === "object") {
@@ -167,6 +167,16 @@ export function publicPropertyView(value) {
     state: map.state || "",
   };
   safe.broker = publicBroker(property);
+  if (includeShareContact) {
+    const uploader = plainObject(property.createdBy);
+    if (uploader.name) {
+      safe.shareContact = {
+        name: uploader.name,
+        phone: uploader.phone || "",
+        whatsapp: uploader.whatsapp || "",
+      };
+    }
+  }
   return safe;
 }
 
