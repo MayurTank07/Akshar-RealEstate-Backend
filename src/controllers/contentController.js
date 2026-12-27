@@ -1,3 +1,5 @@
+import { reviewContentSchema } from "../validators/reviewContent.js";
+import { legacyTestimonials } from "../config/legacyTestimonials.js";
 import { SiteContent } from "../models/SiteContent.js";
 import { siteContentDefaults } from "../config/siteDefaults.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -36,9 +38,19 @@ async function ensureDefaultContent() {
     const defaultItem = siteContentDefaults.find((item) => item.key === content.key);
     if (!defaultItem || !isPlainObject(defaultItem.value)) return null;
     const mergedValue = mergeMissingDefaults(defaultItem.value, content.value);
+    if (content.key === "homeSectionsContent") {
+      const existing = content.value?.testimonials;
+      // Replace only the exact untouched starter set, never customised or empty lists.
+      if (Array.isArray(existing?.items) && existing.items.length === legacyTestimonials.items.length
+        && existing.items.every((item, i) => JSON.stringify(item) === JSON.stringify(legacyTestimonials.items[i]))
+        && Object.keys(existing).length === Object.keys(legacyTestimonials).length
+        && ["title", "eyebrow", "subtitle"].every(key => existing[key] === legacyTestimonials[key])) {
+        mergedValue.testimonials = defaultItem.value.testimonials;
+      }
+    }
     if (JSON.stringify(mergedValue) === JSON.stringify(content.value)) return null;
-    content.value = mergedValue;
-    return content.save();
+    // Do not overwrite an admin edit made after this GET loaded the document.
+    return SiteContent.updateOne({ _id: content._id, updatedAt: content.updatedAt }, { $set: { value: mergedValue } });
   }));
 }
 
@@ -55,6 +67,7 @@ function uploadedHomeVideoPaths(value) {
 export const publicContent = asyncHandler(async (_req, res) => {
   await ensureDefaultContent();
   const content = await SiteContent.find().sort({ section: 1, key: 1 });
+  res.set("Cache-Control", "no-store");
   res.json({ success: true, data: content });
 });
 
@@ -65,6 +78,9 @@ export const updateContent = asyncHandler(async (req, res) => {
 
   const staleVideoPaths = [];
   if (content.key === "homeSectionsContent") {
+    if (req.validated.body.value?.testimonials !== undefined) {
+      req.validated.body.value.testimonials = reviewContentSchema.parse(req.validated.body.value.testimonials);
+    }
     const previousPaths = uploadedHomeVideoPaths(content.value);
     const nextPaths = uploadedHomeVideoPaths(req.validated.body.value);
     previousPaths.forEach((filePath) => {
