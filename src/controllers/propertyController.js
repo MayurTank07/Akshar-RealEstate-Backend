@@ -199,17 +199,19 @@ function booleanQuery(value) {
   return null;
 }
 
-const listQuery = (query, { includePrivateSearch = true } = {}) => {
+const listQuery = (query, { includePrivateSearch = true, includeActiveListingsFilter = false } = {}) => {
   const filter = {};
   if (String(query.includeDeleted || "").toLowerCase() !== "true") filter.deletedAt = null;
 
-  if (query.status && query.status !== "all") filter.status = normalizePropertyStatus(query.status);
+  const activeListingsOnly = includeActiveListingsFilter && query.status === "active-listings";
+  if (query.status && query.status !== "all" && !activeListingsOnly) filter.status = normalizePropertyStatus(query.status);
   if (query.availability && query.availability !== "all") {
     const availability = normalizePropertyStatus(query.availability);
     if (availability === "available") filter.status = { $nin: DEAL_STATUSES };
     if (availability === "sold") filter.status = "sold";
     if (availability === "rented") filter.status = "rented";
   }
+  if (activeListingsOnly) filter.$and = [{ status: { $in: PUBLIC_LISTING_STATUSES } }];
   if (query.city && query.city !== "all") filter.city = new RegExp(escapeRegExp(query.city), "i");
   if (query.location && query.location !== "all") {
     const pattern = new RegExp(escapeRegExp(query.location), "i");
@@ -432,7 +434,7 @@ export const publicPropertyBySlug = asyncHandler(async (req, res) => {
 });
 
 export const listProperties = asyncHandler(async (req, res) => {
-  const filter = { ...listQuery(req.query), ...supervisorOwnershipFilter(req.user) };
+  const filter = { ...listQuery(req.query, { includeActiveListingsFilter: true }), ...supervisorOwnershipFilter(req.user) };
   const { page, limit, skip, sort } = parsePagination(req.query, { allowedSortFields: PROPERTY_SORT_FIELDS });
   const [properties, total] = await Promise.all([
     Property.find(filter)
