@@ -1,7 +1,9 @@
 import nodemailer from "nodemailer";
 import { env } from "../config/env.js";
 import { Staff } from "../models/Staff.js";
-import { buildPropertyEnquiryEmail } from "../templates/propertyEnquiryEmail.js";
+import { buildPropertyEnquiryEmail, buildEnquiryThankYouEmail } from "../templates/propertyEnquiryEmail.js";
+
+import { propertyStaffIds, uniqueEmailRecipients } from "./enquiryRecipients.js";
 
 let transporter;
 
@@ -30,84 +32,44 @@ function safeFailureReason(error) {
   return String(code).slice(0, 80);
 }
 
-function normalizeEmail(value = "") {
-  return String(value || "").trim().toLowerCase();
+export async function resolveEnquiryStaff(property = {}) {
+  return Staff.find({ status: "active", $or: [{ role: "admin" }, { _id: { $in: propertyStaffIds(property) } }] })
+    .select("name email role status").lean();
 }
 
-async function resolvePropertyRecipient(property = {}) {
-  const primaryId = property.assignedTo || property.assignedSupervisor || property.createdBy;
-  if (!primaryId) return null;
-  return Staff.findById(primaryId).select("name email role phone whatsapp designation companyName").lean();
-}
-
-export async function sendPropertyEnquiryEmail({ property, enquiry }) {
+export async function sendPropertyEnquiryEmail({ property = {}, enquiry, staff }, options = {}) {
+  const smtp = options.smtp || env.smtp;
+  const configured = options.configured ?? smtpConfigured();
+  const sendMail = options.sendMail || (mail => getTransporter().sendMail(mail));
+  const recipients = uniqueEmailRecipients(staff || await resolveEnquiryStaff(property), smtp.fallbackRecipient || smtp.user);
   const attemptedAt = new Date();
-  const supervisor = await resolvePropertyRecipient(property);
-  const fallbackEmail = env.smtp.fallbackRecipient || env.smtp.user;
-  const supervisorEmail = supervisor?.email || "";
-  const to = supervisorEmail || fallbackEmail;
-  const fallbackUsed = Boolean(!supervisorEmail && fallbackEmail);
-  const recipientStaffId = supervisor?._id || property?.assignedTo || property?.createdBy || null;
-
-  if (!to) {
-    console.warn(`[Email] Property enquiry notification skipped; no supervisor or fallback email for enquiry ${enquiry?._id}`);
-    return {
-      status: "skipped",
-      attemptedAt,
-      recipientStaffId,
-      fallbackUsed,
-      failureReason: "recipient_missing",
-    };
-  }
-
-  if (!smtpConfigured()) {
-    console.warn(`[Email] Property enquiry notification skipped; SMTP is not configured for enquiry ${enquiry?._id}`);
-    return {
-      status: "skipped",
-      attemptedAt,
-      recipientStaffId,
-      fallbackUsed,
-      failureReason: "smtp_not_configured",
-    };
-  }
-
-  const email = buildPropertyEnquiryEmail({
-    supervisor: supervisor || { name: "Akshar Estate Team", email: to },
-    property,
-    enquiry,
-    siteOrigin: env.siteOrigin,
-  });
-  const officialEmail = normalizeEmail(env.smtp.fallbackRecipient || env.smtp.user);
-  const recipientEmail = normalizeEmail(to);
-  const bcc = officialEmail && officialEmail !== recipientEmail ? officialEmail : undefined;
-
-  try {
-    await getTransporter().sendMail({
-      from: `"${env.smtp.fromName}" <${env.smtp.user}>`,
-      to,
-      bcc,
-      subject: email.subject,
-      html: email.html,
-      text: email.text,
-      replyTo: enquiry?.email || undefined,
-    });
-    console.log(`[Email] Property enquiry notification sent to supervisor: ${recipientStaffId || "fallback"}`);
-    return {
-      status: "sent",
-      attemptedAt,
-      sentAt: new Date(),
-      recipientStaffId,
-      fallbackUsed,
-      failureReason: "",
-    };
-  } catch (error) {
-    console.warn(`[Email] Property enquiry notification failed for enquiry ${enquiry?._id}: ${safeFailureReason(error)}`);
-    return {
-      status: "failed",
-      attemptedAt,
-      recipientStaffId,
-      fallbackUsed,
-      failureReason: safeFailureReason(error),
-    };
-  }
+  const deliver = async (recipient, content, customer = false) => {
+    const result = { recipientStaffId: recipient._id || null, recipientEmail: recipient.email, attemptedAt };
+    if (!configured) return { ...result, status: "skipped", failureReason: "smtp_not_configured" };
+    try {
+      const info = await sendMail({
+        from: { name: smtp.fromName, address: smtp.user },
+        to: recipient.email,
+        ...content,
+        ...(customer ? {} : { replyTo: enquiry.email || undefined }),
+      });
+      if (info?.rejected?.length) return { ...result, status: "failed", failureReason: "recipient_rejected" };
+      return { ...result, status: "sent", sentAt: new Date(), failureReason: "" };
+    } catch (error) {
+      return { ...result, status: "failed", failureReason: safeFailureReason(error) };
+    }
+  };
+  const [deliveries, customerNotification] = await Promise.all([
+    Promise.all(recipients.map(person => deliver(person, buildPropertyEnquiryEmail({ supervisor: person, property, enquiry, siteOrigin: env.siteOrigin })))),
+    enquiry.email
+      ? deliver({ email: enquiry.email }, buildEnquiryThankYouEmail({ property, enquiry, siteOrigin: env.siteOrigin }), true)
+      : Promise.resolve({ status: "skipped", attemptedAt, failureReason: "customer_email_missing" }),
+  ]);
+  const status = deliveries.some(item => item.status === "failed") ? "failed"
+    : deliveries.length && deliveries.every(item => item.status === "sent") ? "sent" : "skipped";
+  return {
+    status, attemptedAt, deliveries, customerNotification,
+    sentAt: status === "sent" ? new Date() : null,
+    failureReason: deliveries.find(item => item.failureReason)?.failureReason || (deliveries.length ? "" : "recipient_missing"),
+  };
 }

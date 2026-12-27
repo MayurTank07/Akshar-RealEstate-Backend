@@ -67,6 +67,7 @@ export function buildPropertyEnquiryEmail({ supervisor, property, enquiry, siteO
   const area = listing.area || (listing.measurement?.value ? `${listing.measurement.value} ${listing.measurement.unit || ""}` : "");
   const price = listing.priceAmount ? formatINR(listing.priceAmount) : listing.price;
   const message = displayValue(lead.message, "Customer requested a broker callback.");
+  const enquiryUrl = `${String(siteOrigin || "https://www.aksharestate.in").replace(/\/$/, "")}/${staff.role === "supervisor" ? "supervisor" : "admin"}/enquiries?enquiryId=${encodeURIComponent(String(lead._id || ""))}`;
   const subject = `New Property Enquiry | Akshar Estate : The Property Hub | ${propertyId}`;
 
   const html = `
@@ -112,6 +113,7 @@ export function buildPropertyEnquiryEmail({ supervisor, property, enquiry, siteO
                 ${detailRow("Date & Time", formatDateTime(lead.createdAt || new Date()))}
               </table>
               <div style="margin-top:8px;">
+                ${cta("View Enquiry", enquiryUrl)}
                 ${cta("Call Customer", phone ? `tel:${phone}` : "")}
                 ${cta("Email Customer", lead.email ? `mailto:${encodeURIComponent(lead.email)}?subject=${encodeURIComponent(`Regarding your enquiry for ${listing.title || "Akshar Estate property"}`)}` : "", "#ffffff", "#2563eb")}
                 ${cta("WhatsApp Customer", cleanPhoneForWhatsapp ? `https://wa.me/${cleanPhoneForWhatsapp}?text=${encodeURIComponent(`Hello ${lead.name || ""}, thank you for your enquiry on Akshar Estate : The Property Hub.`)}` : "", "#16a34a")}
@@ -143,6 +145,7 @@ export function buildPropertyEnquiryEmail({ supervisor, property, enquiry, siteO
     `City: ${displayValue(listing.city)}`,
     url ? `View Property: ${url}` : "",
     "",
+    `View Enquiry: ${enquiryUrl}`,
     "Customer Enquiry",
     `Customer Name: ${displayValue(lead.name)}`,
     `Phone: ${displayValue(lead.phone)}`,
@@ -157,4 +160,23 @@ export function buildPropertyEnquiryEmail({ supervisor, property, enquiry, siteO
   ].filter(Boolean).join("\n");
 
   return { subject, html, text };
+}
+
+export function buildEnquiryThankYouEmail({ property, enquiry, siteOrigin }) {
+  const listing = plainObject(property);
+  const lead = plainObject(enquiry);
+  const url = propertyUrl(listing, siteOrigin);
+  const text = [
+    `Hi ${displayValue(lead.name, "there")},`,
+    "Thank you for your enquiry! We have received your request and our team will get in touch with you.",
+    listing.title ? `Property: ${listing.title}` : "",
+    listing.propertyCode ? `Property ID: ${listing.propertyCode}` : "",
+    url ? `View Property: ${url}` : "",
+    "Akshar Estate · The Property HUB",
+  ].filter(Boolean).join("\n\n");
+  return {
+    subject: "Thank you for your enquiry | Akshar Estate",
+    text,
+    html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px;line-height:1.6">${text.split("\n\n").filter(line => !line.startsWith("View Property:")).map(line => `<p>${escapeHtml(line)}</p>`).join("")}${cta("View Property", url)}</div>`,
+  };
 }

@@ -1,7 +1,7 @@
 import { Activity } from "../models/Activity.js";
 import { Enquiry } from "../models/Enquiry.js";
 import { Property } from "../models/Property.js";
-import { sendPropertyEnquiryEmail } from "../services/emailService.js";
+import { sendPropertyEnquiryEmail, resolveEnquiryStaff } from "../services/emailService.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { escapeRegExp } from "../utils/escapeRegExp.js";
@@ -81,7 +81,8 @@ function enquiryFilter(query, user) {
     filter.createdAt = createdAt;
   }
   if (query.search) filter.$text = { $search: query.search };
-  if (user.role === "supervisor") filter.assignedTo = user._id;
+  if (user.role === "supervisor") filter.$or = [{ assignedTo: user._id }, { notificationStaffIds: user._id }];
+  if (query.enquiryId && /^[a-f0-9]{24}$/i.test(query.enquiryId)) filter._id = query.enquiryId;
   return filter;
 }
 
@@ -132,13 +133,15 @@ export const createPublicEnquiry = asyncHandler(async (req, res) => {
   }
 
   if (property) {
-    body.assignedTo = property?.assignedTo || property?.createdBy || undefined;
+    body.assignedTo = property?.assignedTo || property?.assignedSupervisor || property?.createdBy || undefined;
     body.propertyId = body.propertyId || property._id;
     body.propertyTitle = body.propertyTitle || property.title;
     body.preferredLocation = body.preferredLocation || property.city || property.location || "";
     body.propertyType = body.propertyType || property.type || "";
   }
 
+  const recipients = await resolveEnquiryStaff(property || {});
+  body.notificationStaffIds = recipients.map(staff => staff._id);
   const enquiry = await Enquiry.create(body);
   console.log(`[Enquiry] New enquiry saved: ${enquiry._id}`);
   await Activity.create({
@@ -158,22 +161,22 @@ export const createPublicEnquiry = asyncHandler(async (req, res) => {
       status: enquiry.status,
     },
     actorName: enquiry.name,
-    targetStaffIds: activityTargets(enquiry.assignedTo),
+    targetStaffIds: activityTargets(enquiry.assignedTo, ...(enquiry.notificationStaffIds || [])),
   });
-  if (property) {
-    const emailNotification = await sendPropertyEnquiryEmail({ property, enquiry });
+  try {
+    const { customerNotification, ...emailNotification } = await sendPropertyEnquiryEmail({ property: property || {}, enquiry, staff: recipients });
     enquiry.emailNotification = emailNotification;
-    await enquiry.save();
-  } else {
-    enquiry.emailNotification = {
-      status: "skipped",
-      attemptedAt: new Date(),
-      failureReason: "not_property_enquiry",
-    };
-    await enquiry.save();
+    enquiry.customerEmailNotification = customerNotification;
+  } catch {
+    // A notification failure must not turn a saved enquiry into a failed submission.
+    enquiry.emailNotification = { status: "failed", attemptedAt: new Date(), failureReason: "notification_error" };
+    enquiry.customerEmailNotification = { status: "failed", attemptedAt: new Date(), failureReason: "notification_error" };
   }
+  await enquiry.save();
   const responseData = enquiry.toObject();
   delete responseData.emailNotification;
+  delete responseData.customerEmailNotification;
+  delete responseData.notificationStaffIds;
   res.status(201).json({ success: true, data: responseData });
 });
 
@@ -266,7 +269,7 @@ export const updateEnquiry = asyncHandler(async (req, res) => {
     },
     actorName: req.user.name,
     actorId: req.user._id,
-    targetStaffIds: activityTargets(enquiry.assignedTo),
+    targetStaffIds: activityTargets(enquiry.assignedTo, ...(enquiry.notificationStaffIds || [])),
   });
 
   res.json({ success: true, data: enquiry });

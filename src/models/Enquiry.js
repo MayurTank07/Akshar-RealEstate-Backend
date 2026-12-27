@@ -1,5 +1,14 @@
 import mongoose from "mongoose";
 
+const deliverySchema = new mongoose.Schema({
+  recipientStaffId: { type: mongoose.Schema.Types.ObjectId, ref: "Staff", default: null },
+  recipientEmail: { type: String, default: "" },
+  status: { type: String, enum: ["pending", "sent", "failed", "skipped"], default: "pending" },
+  attemptedAt: Date,
+  sentAt: Date,
+  failureReason: { type: String, maxlength: 120, default: "" },
+}, { _id: false });
+
 const enquirySchema = new mongoose.Schema(
   {
     name: { type: String, default: "", trim: true },
@@ -32,7 +41,10 @@ const enquirySchema = new mongoose.Schema(
     followUpDate: { type: Date, default: null },
     remarks: { type: String, trim: true, default: "" },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "Staff" },
+    notificationStaffIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Staff" }],
+    customerEmailNotification: { type: deliverySchema, default: () => ({}) },
     emailNotification: {
+      deliveries: [deliverySchema],
       status: { type: String, enum: ["pending", "sent", "failed", "skipped"], default: "pending" },
       recipientStaffId: { type: mongoose.Schema.Types.ObjectId, ref: "Staff", default: null },
       fallbackUsed: { type: Boolean, default: false },
