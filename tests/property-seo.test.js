@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Property } from "../src/models/Property.js";
-import { applyPropertySeoFields, buildSeoTitle } from "../src/services/propertySeoService.js";
+import { applyPropertySeoFields, buildMetaDescription, buildSeoTitle } from "../src/services/propertySeoService.js";
 
 const admin = { role: "admin" };
 const demo = {
@@ -39,4 +39,17 @@ test("an unrelated edit preserves the existing title", async (t) => {
   t.mock.method(Property, "exists", async () => null);
   const updated = await applyPropertySeoFields({ ...demo, priceAmount: 2, seoTitle: "" }, { existing: demo, user: admin });
   assert.equal(updated.seoTitle, demo.seoTitle);
+});
+
+
+test("generated descriptions use a complete city fallback for long location labels", () => {
+  const description = buildMetaDescription({
+    propertyType: "Bungalow",
+    listingType: "sale",
+    city: "Ahmedabad",
+    location: "An unusually long building and road label ".repeat(6),
+  });
+  assert.match(description, /bungalow for sale in Ahmedabad\./);
+  assert.ok(description.length <= 160);
+  assert.match(description, /contact details\.$/);
 });

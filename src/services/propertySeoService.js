@@ -83,11 +83,15 @@ export function buildMetaDescription(property = {}) {
   const bhk = Number(property.bhk ?? property.beds ?? 0);
   const type = propertyType(property).toLowerCase();
   const deal = listingType(property) === "rent" ? "rent" : "sale";
-  const place = [property.location, property.city && property.city !== property.location ? property.city : ""].filter(Boolean).join(", ");
-  return compact(
-    `Explore this ${bhk > 0 ? `${bhk} BHK ` : ""}${type} for ${deal}${place ? ` in ${place}` : ""}. View price, carpet area, amenities, photos, location and contact details.`,
-    160
-  );
+  const places = [...new Set([property.location, property.city].map(cleanPlacePart).filter(Boolean))];
+  const kind = `${bhk > 0 ? `${bhk} BHK ` : ""}${type}`;
+  const descriptions = [
+    ...[places.join(", "), places.at(-1), ""].map((place) =>
+      `Explore this ${kind} for ${deal}${place ? ` in ${place}` : ""}. View price, photos, location and contact details.`
+    ),
+    `Explore this property for ${deal}. View price, photos, location and contact details.`,
+  ];
+  return descriptions.find((description) => description.length <= 160);
 }
 
 export function buildCanonicalUrl(slug) {
